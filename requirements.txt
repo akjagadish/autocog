@@ -16,6 +16,7 @@ autora-experiment-runner-recruitment-manager-prolific @ git+https://github.com/A
 autora-experiment-runner-experimentation-manager-firebase @ git+https://github.com/AutoResearch/autora-experiment-runner-experimentation-manager-firebase.git@main
 
 pandas
+statsmodels
 anthropic
 google-genai
 torch

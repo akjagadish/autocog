@@ -33,6 +33,7 @@ _REPO_ROOT = Path(__file__).resolve().parents[1]
 if str(_REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT))
 
+from scripts import study2  # noqa: E402
 from scripts.eval_human import (  # noqa: E402
     HUMAN_DATA_DEFAULT,
     _predict_p_b,
@@ -42,6 +43,7 @@ from scripts.eval_human import (  # noqa: E402
     load_human_choices,
     resolve_base_theories,
     resolve_surfaced_theories,
+    summarize_fit,
 )
 from src.theory import Theory  # noqa: E402
 from scripts.figure_style import (  # noqa: E402
@@ -59,11 +61,14 @@ CUTOFFS_DEFAULT: tuple[int, ...] = (5, 10, 15, 20, 25)
 def gather_experiments(human_dir: Path, *, n_expected: int = 10) -> list[Path]:
     """All `*.txt` under `human_dir` except `*_og.txt`, sorted. Aborts if
     the count != `n_expected` so we never silently score the wrong set."""
-    if not human_dir.is_dir():
+    if human_dir.resolve() == study2.EXPERIMENTS:
+        files = study2.prepare()
+    elif not human_dir.is_dir():
         raise FileNotFoundError(f"--human-data must be a directory: {human_dir!s}")
-    files = sorted(
-        p for p in human_dir.glob("*.txt") if not p.stem.endswith("_og")
-    )
+    else:
+        files = sorted(
+            p for p in human_dir.glob("*.txt") if not p.stem.endswith("_og")
+        )
     if len(files) != n_expected:
         raise SystemExit(
             f"[trajectory] expected {n_expected} experiments under "
@@ -71,21 +76,6 @@ def gather_experiments(human_dir: Path, *, n_expected: int = 10) -> list[Path]:
             f"{[p.name for p in files]}"
         )
     return files
-
-
-def summarize_fit(
-    model_mean: np.ndarray, human_pb: np.ndarray,
-) -> tuple[float, float, float]:
-    """MAE / MSE / Pearson r of model vs human P(B). r is NaN if either
-    vector is constant. Matches `eval_human.evaluate_models` exactly."""
-    diff = model_mean - human_pb
-    mae = float(np.mean(np.abs(diff)))
-    mse = float(np.mean(diff * diff))
-    if model_mean.std() > 0 and human_pb.std() > 0:
-        r = float(np.corrcoef(model_mean, human_pb)[0, 1])
-    else:
-        r = float("nan")
-    return mae, mse, r
 
 
 def replay_with_spread(
@@ -285,11 +275,7 @@ def _draw_calibration_panel(
     ax.plot([0, 1], [0, 1], ":", color=GRAY, lw=1.0)
     ax.set_xlim(-0.02, 1.02)
     ax.set_ylim(-0.02, 1.02)
-    mae = float(np.mean(np.abs(m - h)))
-    r = (
-        float(np.corrcoef(m, h)[0, 1])
-        if m.std() > 0 and h.std() > 0 else float("nan")
-    )
+    mae, _, r = summarize_fit(m, h)
     style_axes(
         ax,
         ylabel=r"Model $\hat{p}(B)$" if ylabel else None,
@@ -426,6 +412,7 @@ def _draw_metric_trajectory_panel(
     seeds_as_line: bool, theory_color: dict[str, str] | None,
     with_legend: bool, xlabel: str = "cutoff round", show_title: bool = True,
     integer_xticks: bool = False, legend_fontsize: float = FONTSIZE - 6,
+    model_offsets: dict[str, float] | None = None,
 ) -> None:
     """Draw one metric's trajectory onto `ax`: surfaced theories as SEM
     error-bar points, seeds as dashed reference lines. Shared by the combined
@@ -451,7 +438,8 @@ def _draw_metric_trajectory_panel(
     else:
         for label, gm in surfaced.groupby("model"):
             ax.errorbar(
-                gm["cutoff_round"], gm["mean_across_exps"],
+                gm["cutoff_round"] + (model_offsets or {}).get(label, 0),
+                gm["mean_across_exps"],
                 yerr=gm["sem_across_exps"], fmt="o", ms=8,
                 color=_surfaced_traj_color(label, theory_color),
                 linestyle="none",
@@ -576,7 +564,7 @@ def main(argv: list[str] | None = None) -> int:
         "--rounds", type=int, nargs="+", default=list(CUTOFFS_DEFAULT),
         help="Round cutoffs (1-indexed); cutoff N reads round_{N-1}.",
     )
-    p.add_argument("--human-data", type=Path, default=HUMAN_DATA_DEFAULT)
+    p.add_argument("--human-data", type=Path)
     p.add_argument("--n-expected", type=int, default=10)
     p.add_argument("--n-subjects", type=int, default=200)
     p.add_argument("--seed", type=int, default=0)
@@ -598,9 +586,14 @@ def main(argv: list[str] | None = None) -> int:
     out.mkdir(parents=True, exist_ok=True)
     suffix = "_matched" if args.match_participants else ""
 
-    experiments = gather_experiments(
-        args.human_data, n_expected=args.n_expected,
-    )
+    if args.human_data is None and study2.is_archive(args.run_dir):
+        experiments = study2.prepare(run_dir=args.run_dir)
+        if len(experiments) != args.n_expected:
+            p.error(f"Expected {args.n_expected} experiments, found {len(experiments)}")
+    else:
+        experiments = gather_experiments(
+            args.human_data or HUMAN_DATA_DEFAULT, n_expected=args.n_expected,
+        )
     seeds = resolve_base_theories(args.run_dir)
     print(
         f"[trajectory] run={args.run_dir.name} cutoffs={args.rounds} "

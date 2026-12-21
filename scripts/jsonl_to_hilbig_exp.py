@@ -26,6 +26,7 @@ import argparse
 import csv
 import json
 from collections import defaultdict
+from collections.abc import Iterable, Iterator
 from pathlib import Path
 
 
@@ -37,6 +38,13 @@ def _fmt_validities(vs: list[float]) -> str:
     return "[" + " ".join(f"{v:g}" for v in vs) + "]"
 
 
+def read_trials(path: Path) -> Iterator[dict]:
+    with path.open() as f:
+        for line in f:
+            if line.strip():
+                yield json.loads(line)
+
+
 def convert(
     inputs: list[Path],
     out_path: Path,
@@ -44,39 +52,42 @@ def convert(
 ) -> int:
     """Write a Hilbig-shaped CSV from one or more Prolific HDM JSONLs.
     Returns the number of trial rows written."""
+    return write_experiment(
+        (trial for path in inputs for trial in read_trials(path)), out_path, validities,
+    )
+
+
+def write_experiment(
+    trials: Iterable[dict], out_path: Path, validities: list[float],
+) -> int:
+    """Write one design's trials, preserving their order within each session."""
     rows: list[dict] = []
     pair_index: dict[tuple, int] = {}
     # Per-participant trial counter spans all input files so concatenating
     # multiple JSONLs for one participant gives a contiguous trial sequence.
     trial_by_subj: dict[int, int] = defaultdict(int)
 
-    for path in inputs:
-        with path.open() as f:
-            for line in f:
-                line = line.strip()
-                if not line:
-                    continue
-                obj = json.loads(line)
-                subj = int(obj["subject_id"])
-                a = list(obj["option_a_ratings"])
-                b = list(obj["option_b_ratings"])
-                key = (tuple(a), tuple(b))
-                if key not in pair_index:
-                    pair_index[key] = len(pair_index) + 1
-                trial = trial_by_subj[subj]
-                trial_by_subj[subj] = trial + 1
-                rows.append({
-                    "participant": subj,
-                    "task": 0,
-                    "trial": trial,
-                    "choice": int(obj["response"]),
-                    "reward": 0,
-                    "stimulus_0": _fmt_int_array(a),
-                    "stimulus_1": _fmt_int_array(b),
-                    "validities": _fmt_validities(validities),
-                    "item_type": pair_index[key],
-                    "tier": 0.0,
-                })
+    for obj in trials:
+        subj = int(obj["subject_id"])
+        a = list(obj["option_a_ratings"])
+        b = list(obj["option_b_ratings"])
+        key = (tuple(a), tuple(b))
+        if key not in pair_index:
+            pair_index[key] = len(pair_index) + 1
+        trial = trial_by_subj[subj]
+        trial_by_subj[subj] = trial + 1
+        rows.append({
+            "participant": subj,
+            "task": 0,
+            "trial": trial,
+            "choice": int(obj["response"]),
+            "reward": 0,
+            "stimulus_0": _fmt_int_array(a),
+            "stimulus_1": _fmt_int_array(b),
+            "validities": _fmt_validities(validities),
+            "item_type": pair_index[key],
+            "tier": 0.0,
+        })
 
     out_path.parent.mkdir(parents=True, exist_ok=True)
     with out_path.open("w", newline="") as f:

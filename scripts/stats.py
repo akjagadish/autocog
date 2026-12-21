@@ -15,6 +15,7 @@ Run:  python stats.py
 """
 from __future__ import annotations
 
+import os
 import sys
 from glob import glob
 from pathlib import Path
@@ -35,7 +36,7 @@ BIN = REPO / "results/recovery"
 CS1 = REPO / "results/human_decision_making_binary/ttb+wadd"            # binary human run (NLSWM)
 CS2 = REPO / "results/human_decision_making_cardinal/ttb+tallying"  # cardinal human run
 
-OUT = REPO / "results" / "stats"
+OUT = Path(os.environ.get("AUTOCOG_STATS_OUT") or REPO / "results" / "stats")
 OUT.mkdir(parents=True, exist_ok=True)
 
 ROWS: list[dict] = []
@@ -199,13 +200,17 @@ def cycle_effect_lme(run_dir: Path, *, section: str, line: str, label: str):
                 warnings.simplefilter("ignore")
                 m = smf.mixedlm("y ~ cycle", d, groups=d["experiment"]).fit()
             b, se, p = m.params["cycle"], m.bse["cycle"], m.pvalues["cycle"]
-            add(f"{section} cycle effect (LME)", line,
+            label_row = ("D. Study 2 secondary LME" if run_dir == CS2
+                         else f"{section} cycle effect (LME)")
+            add(label_row, line,
                 f"{metric}_pB ~ cycle + (1|experiment): beta_cycle",
                 f"{b:+.5f} (SE {se:.5f}), z={b / se:+.2f}, p={p:.3g}, n={len(d)}",
                 None, int(d["experiment"].nunique()), src)
             print(f"  [{label}] LME {metric:9s}: beta_cycle={b:+.5f} SE={se:.5f} "
                   f"z={b / se:+.2f} p={p:.3g}")
     except Exception as e:
+        if run_dir == CS2:
+            raise
         print(f"  [{label}] LME skipped: {type(e).__name__}: {e}", file=sys.stderr)
 
 
@@ -275,13 +280,60 @@ def reliability_floor(run_dir: Path):
 # ===========================================================================
 # CLUSTER D -- case study 2, cardinal human run (Fig 5); lines 354, 372
 # ===========================================================================
+def study2_comparisons(pe: pd.DataFrame) -> None:
+    """Pair models by experiment, giving the ten experiments equal weight."""
+    from scipy import stats
+
+    src = "ttb+tallying/analysis/eval_run_self/per_experiment_summary_all.csv"
+    last = pe[pe["cutoff_round"] == pe["cutoff_round"].max()]
+    final = last.pivot(index="experiment", columns="model", values=["mse", "pearson_r"])
+    mse = final["mse"]
+    r = final["pearson_r"]
+    if len(final) != 10 or mse.isna().any().any() or r[["pi_6", "pi_7"]].isna().any().any():
+        raise ValueError("Study 2 requires ten complete experiment comparisons")
+    seeds = mse[["pi_1", "pi_2"]].mean(axis=1)
+    finalists = mse[["pi_6", "pi_7"]].mean(axis=1)
+    section = "D. Case study 2 paired tests (Fig 5C/D)"
+    for name, values in (("seeds", seeds), ("finalists", finalists)):
+        add(section, "354", f"Mean MSE of the two {name}", values.mean(),
+            values.sem(), len(values), src)
+    for name, delta in (
+        ("MSE, finalists minus seeds", finalists - seeds),
+        ("MSE, DR minus Satisficing", mse["pi_7"] - mse["pi_6"]),
+        ("Pearson r, DR minus Satisficing", r["pi_7"] - r["pi_6"]),
+    ):
+        t, p = stats.ttest_1samp(delta, 0)
+        add(section, "354", name,
+            f"t({len(delta)-1})={t:.2f}, p={p:.3g}, |dz|={abs(t)/np.sqrt(len(delta)):.2f}",
+            None, len(delta), src)
+
+    # Each experiment contributes ONE slope. A model can recur unchanged.
+    # After excluding the retained seed, cycle 1 contributes one score, then two.
+    active = pe[(pe["role"] == "surfaced") & ~pe["model"].isin(["pi_1", "pi_2"])]
+    counts = active.groupby(["experiment", "cutoff_round"]).size().unstack()
+    if (not counts.index.equals(final.index) or list(counts.columns) != [1, 2, 3, 4, 5]
+            or not (counts == [1, 2, 2, 2, 2]).all().all() or active["mse"].isna().any()):
+        raise ValueError("Incomplete Study 2 cycle data")
+    for metric, label in (("mse", "MSE"), ("pearson_r", "Pearson r")):
+        if not np.isfinite(active[metric]).all():
+            raise ValueError(f"Incomplete Study 2 {metric} series")
+        slopes = [stats.linregress(g["cutoff_round"], g[metric]).slope
+                  for _, g in active.groupby("experiment")]
+        t, p = stats.ttest_1samp(slopes, 0)
+        add("D. Study 2 experiment slopes", "354", f"Mean within-experiment {label} slope",
+            f"{np.mean(slopes):.5f}, t({len(slopes)-1})={t:.2f}, p={p:.3g}",
+            None, len(slopes), src)
+
+
 def cluster_d():
     print("\n" + "=" * 78 + "\nCLUSTER D  case study 2 (cardinal, DR-WADD) Fig 5\n" + "=" * 78)
     traj = pd.read_csv(CS2 / "analysis/eval_run_self/trajectory_all.csv")
     tsrc = "ttb+tallying/analysis/eval_run_self/trajectory_all.csv  (mean across 10 experiments)"
     survivors = {"pi_6": "Satisficing WADD", "pi_7": "Diminishing-Returns WADD"}
 
-    # per-cycle best-surfaced mean +/- SEM + mixed-effects cycle test (line 354)
+    study2_comparisons(pd.read_csv(CS2 / "analysis/eval_run_self/per_experiment_summary_all.csv"))
+    # Secondary comparison only. A random intercept does not account for the
+    # exact reuse of a retained model's score in successive cycles.
     cycle_effect_lme(CS2, section="D. Case study 2", line="354", label="ttb+tallying")
 
     # line 354: improvement over cycles for the concave/DR slot (WADD pi_3 cycle1 -> pi_7 cycle5)
@@ -314,8 +366,9 @@ def cluster_d():
     csrc = "ttb+tallying/analysis/eval_run_self/calibration_points_all.csv (final cutoff, pooled stimuli)"
     for model, name in survivors.items():
         sub = cal[cal["model"] == model]
-        if sub.empty:
-            continue
+        if len(sub) != 84 or sub.duplicated(["experiment", "option_a", "option_b"]).any():
+            raise ValueError("Expected 84 Study 2 design points per finalist. "
+                             "Refresh the discovery analysis before computing statistics.")
         h, m = sub["p_b_human"].to_numpy(), sub["p_b_model"].to_numpy()
         pooled_r = float(np.corrcoef(h, m)[0, 1])
         pooled_mse = float(np.mean((h - m) ** 2))
@@ -448,6 +501,8 @@ def main():
         try:
             fn()
         except Exception as e:  # keep going; report which cluster failed
+            if fn is cluster_d:
+                raise  # Never overwrite the table with a partial Study 2 analysis.
             print(f"!! {fn.__name__} failed: {type(e).__name__}: {e}", file=sys.stderr)
     render()
 

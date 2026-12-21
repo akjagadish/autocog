@@ -254,6 +254,51 @@ level — it is the source of the synthetic `random` family baseline, which
 Most scripts write into an `analysis/` subdirectory of the tree they read;
 pass `-h` for the flags.
 
+### Study 2 discovery data (Figure 5C–F)
+
+After the environment setup in section 2, run these commands from the repository root.
+
+```bash
+uv run --no-sync python scripts/plot_human_dataset_figures.py \
+    --dataset hdm_full_prolific_run_full --refresh --discovery-only
+uv run --no-sync python scripts/stats.py
+uv run --no-sync python -m pytest -q tests/test_study2.py
+```
+
+The original export grouped responses by position after collection. This assigned
+45 of 218 retained sessions to the other experiment in the same cycle. The archived
+files already correct 12 in cycle 2. The remaining 33 come from cycles 3–5.
+
+`scripts/study2.py` matches each session to a single experiment using its ordered
+option pairs and their repetition counts. It then uses that experiment's cue
+validities from `observations/state.json`. The regression test checks all 20,544
+choices against a separate reconstruction from recruitment slots. The analysis
+reads the ten current JSONL files once each and writes local inputs under
+`analysis/.cache/study2/`. The evaluator checks the saved designs when you copy the
+run, even if you copy only `observations/`. It reads the copy's own responses.
+The historical exports in `observations/self_exp/` and `prolific_exp/` remain available
+for comparison. Use a separate directory for `--exp-out`.
+
+The first command replays the saved models with 200 simulated participants per
+experiment and seed 0. It refreshes both evaluation tables in `analysis/eval_run_self/`
+and the four discovery panels in `analysis/figures/`. The final mean MSE across
+the ten experiments is 0.0155 for Diminishing Returns and 0.0165 for Satisficing
+(paired test, *p* = 0.847). Each calibration panel has 84 experiment–pair combinations.
+Pearson correlations exclude experiments with constant predictions. Seven
+experiments contribute to the TTB mean, nine to Tallying and ten to each finalist.
+
+We estimated the change in MSE across cycles separately for each experiment.
+Excluding the seeds left one model in cycle 1 and two in each later cycle. Models
+that persisted across cycles had identical scores each time. We therefore tested
+the ten experiment slopes against zero (mean −0.00637 per cycle, *t*(9) = −2.84,
+two-sided *p* = 0.019). The statistics table also retains the earlier random-intercept
+models for comparison. They do not account for repeated scores from the same model.
+The trend describes the saved sequence. It cannot tell us which models a new
+discovery run would select with corrected assignments.
+
+The Figure 5 smoke check requires all ten datasets to succeed and draws its panels
+from the temporary evaluation tables generated during that run.
+
 ### Checking that every analysis still runs
 
 ```bash
