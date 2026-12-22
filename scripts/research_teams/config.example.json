@@ -1,0 +1,26 @@
+{
+  "registration": "https://osf.io/3f2me/",
+  "data": "private/teams_data_and_models",
+  "include_surplus": false,
+  "team_data": {
+    "source_a": "source_a",
+    "source_b": "source_b",
+    "source_c": "source_c",
+    "source_d": "source_d",
+    "source_e": "source_e"
+  },
+  "data_not_read": ["ai_study"],
+  "target_model": "diminishing_returns_wadd.py",
+  "reference_models": [
+    "reference_models/take_the_best.py",
+    "reference_models/tallying.py",
+    "reference_models/weighted_additive.py"
+  ],
+  "team_models": [
+    "private/teams_data_and_models/source_a/model/final_model.py",
+    "private/teams_data_and_models/source_b/model/final_model.py",
+    "private/teams_data_and_models/source_c/model/final_model.py",
+    "private/teams_data_and_models/source_d/model/final_model.py",
+    "private/teams_data_and_models/source_e/model/final_model.py"
+  ]
+}

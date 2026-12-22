@@ -213,8 +213,12 @@ unchanged when the `AutoPi` class was renamed to `AutoCog`.
 
 ## 7. Regenerating the analyses
 
-Every reported analysis runs off the committed `results/` tree, so the paper's
-figures can be regenerated without re-running the LLM loop:
+For Figure 6, see [the research-team comparison](scripts/research_teams/README.md).
+The checks run on synthetic data. Reproducing the study estimates also requires
+the participant data and the teams’ final models, which are outside this repository.
+
+The following commands use the committed `results/` tree. They run without
+repeating the LLM loop.
 
 ```bash
 # Figure 3A — recovery of the canonical strategies (Pearson r / MSE / autocorr).
@@ -237,7 +241,7 @@ uv run python scripts/plot_autocog_convergence.py
 # Figure 4G-J — generalisation to Hilbig & Moshagen (2014)
 uv run python scripts/eval_hilbig.py --run-dir results/human_decision_making_binary/ttb+wadd
 
-# Every number quoted in the paper, as one table -> results/stats/
+# Summary statistics for these analyses -> results/stats/
 uv run python scripts/stats.py
 ```
 
