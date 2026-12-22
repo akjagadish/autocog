@@ -256,6 +256,12 @@ pass `-h` for the flags.
 
 ### Study 2 discovery data (Figure 5C–F)
 
+Download the [corrected trial data](results/human_decision_making_cardinal/ttb+tallying/analysis/corrected/trials.csv)
+and [session correction log](results/human_decision_making_cardinal/ttb+tallying/analysis/corrected/correction_log.csv).
+The [data README](results/human_decision_making_cardinal/ttb+tallying/analysis/corrected/README.md)
+describes the 218 retained sessions, explains the 45 reassignments and shows
+how to reproduce both CSVs with Python’s standard library.
+
 After the environment setup in section 2, run these commands from the repository root.
 
 ```bash
