@@ -142,6 +142,8 @@ run fig4CD/eval_run_self   -- $PY scripts/eval_run_self.py \
       --run-dir "$BINARY_HUMAN" --out "$OUT/f4cd_run_self"
 run fig4GJ/eval_hilbig     -- $PY scripts/eval_hilbig.py \
       --run-dir "$BINARY_HUMAN" --out "$OUT/f4gj_eval_hilbig"
+run fig4/wadd_sensitivity  -- $PY scripts/eval_wadd_sensitivity.py \
+      --out-dir "$OUT/f4_wadd_sensitivity"
 run fig4GJ/plot_eval_hilbig -- $PY scripts/plot_eval_hilbig_figures.py \
       --run-dir "$BINARY_HUMAN"
 run fig4/human_datasets    -- $PY scripts/plot_human_dataset_figures.py \

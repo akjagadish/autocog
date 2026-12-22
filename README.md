@@ -283,6 +283,26 @@ The script writes the PDF and two PNGs to `paper_figures/`. Only the
 [full analysis](scripts/research_teams/README.md) requires the participant
 data and the teams’ final models.
 
+To reproduce the **Study 1 fixed-weight WADD comparison** reported alongside
+Figure 4, run the following command from the repository root.
+
+```bash
+uv run --script scripts/eval_wadd_sensitivity.py
+```
+
+This post hoc analysis compares the WADD seed (`seed_wadd`, `pi_2`), WADD with
+the stated cue validities as weights (`stated_wadd`) and the selected Non-linear
+Subjective Weighting Model (`selected`, `pi_4`). The fixed version sets every
+cue multiplier to one and keeps the seed's inverse temperature and lapse
+ranges. The script averages predictions over 200 simulated participants
+per model and experiment (random seed 0). It fits no parameters.
+
+For Study 1, the script calculates MSE across option pairs in each experiment
+and averages the ten MSEs. For Hilbig & Moshagen (2014), Experiment 1, it
+averages squared errors across 24 pairs. The SEM uses the same units in each
+case. The [summary, experiment scores and pair predictions](results/human_decision_making_binary/ttb+wadd/analysis/wadd_sensitivity/)
+are archived together. The command writes a fresh copy to `build/wadd_sensitivity/`.
+
 The following commands use the committed `results/` tree. They run without
 repeating the LLM loop.
 
