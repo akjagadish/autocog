@@ -4,7 +4,7 @@
 # ///
 """Draw Figure 6 from the registered comparison table.
 
-    uv run --script scripts/plot_research_teams.py /path/to/results_table.csv --out-dir figures
+    uv run --script scripts/plot_research_teams.py
 
 With ReportLab and PyMuPDF installed, the script also runs with Python directly.
 It writes Figure6.pdf (178 x 80 mm), Figure6.png and Figure6_600dpi.png.
@@ -12,7 +12,9 @@ For the manuscript typography, supply Arial.ttf and Arial Bold.ttf with
 --font-dir. On macOS the script checks the system fonts automatically.
 Otherwise it uses Helvetica.
 
-Supply the CSV separately. The comparison column lists take-the-best,
+By default the plotter reads results/research_teams/results_table.csv.
+Pass a CSV path to use a separate analysis run instead.
+The comparison column lists take-the-best,
 tallying and weighted-additive, followed by the five anonymous comparisons
 in their original order. Each metric (mse, lml) uses
 the columns *_difference, *_interval_low, *_interval_high and *_outcome.
@@ -30,6 +32,9 @@ from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.pdfgen.canvas import Canvas
 
+DEFAULT_TABLE = (
+    Path(__file__).resolve().parents[1] / "results/research_teams/results_table.csv"
+)
 DR = "Diminishing Returns WADD"
 LABELS = ["Take-the-best", "Tallying", "Weighted-additive"] + [
     f"Team {i}" for i in range(1, 6)
@@ -324,7 +329,13 @@ def main():
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
-    parser.add_argument("table", type=Path, help="Registered results_table.csv")
+    parser.add_argument(
+        "table",
+        type=Path,
+        nargs="?",
+        default=DEFAULT_TABLE,
+        help="Results CSV (defaults to the anonymized Figure 6 table in the repository)",
+    )
     parser.add_argument("--out-dir", type=Path, default=Path("paper_figures"))
     parser.add_argument(
         "--font-dir", type=Path, help="Directory with Arial.ttf and Arial Bold.ttf"

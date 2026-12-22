@@ -201,6 +201,7 @@ results/human_decision_making_cardinal/  closed-loop run with humans, cardinal (
 results/controls/                        ablations & controls (ablation_stage0, proposer_comparison,
                                            condition_blind_design, seed_gt_control, random, …)
 results/preregistration/                 preregistered follow-up study data + figures
+results/research_teams/                  anonymized comparison table for Figure 6
 results/hilbig2014/                      Hilbig & Moshagen (2014) human dataset (exp1.txt)
 results/stats/                           every number quoted in the paper, in one
                                            table (output of scripts/stats.py)
@@ -213,9 +214,16 @@ unchanged when the `AutoPi` class was renamed to `AutoCog`.
 
 ## 7. Regenerating the analyses
 
-For Figure 6, see [the research-team comparison](scripts/research_teams/README.md).
-The checks run on synthetic data. Reproducing the study estimates also requires
-the participant data and the teams’ final models, which are outside this repository.
+To recreate **Figure 6** from the [anonymized results table](results/research_teams/results_table.csv),
+run this command from the repository root.
+
+```bash
+uv run --script scripts/plot_research_teams.py
+```
+
+The script writes the PDF and two PNGs to `paper_figures/`. Only the
+[full analysis](scripts/research_teams/README.md) requires the participant
+data and the teams’ final models.
 
 The following commands use the committed `results/` tree. They run without
 repeating the LLM loop.

@@ -1,6 +1,8 @@
-"""Exercise the Figure 6 renderer with synthetic comparisons only."""
+"""Check Figure 6 with synthetic comparisons and the anonymized table."""
 
 import csv
+import subprocess
+import sys
 
 import pytest
 
@@ -86,3 +88,36 @@ def test_vector_figure(table, tmp_path):
         assert all(s["color"] == 0x973F73 for s in team_labels)
     for name in ("Figure6.png", "Figure6_600dpi.png"):
         assert (path.parent / name).is_file()
+
+
+def test_bundled_table_and_default_command(tmp_path):
+    with plot.DEFAULT_TABLE.open(newline="", encoding="utf-8") as f:
+        reader = csv.DictReader(f)
+        assert reader.fieldnames == ["comparison"] + [
+            f"{metric}_{field}"
+            for metric in ("mse", "lml")
+            for field in ("difference", "interval_low", "interval_high", "outcome")
+        ]
+        rows = list(reader)
+    assert len(rows) == 8
+    assert [r["comparison"] for r in rows[3:]] == [
+        "Diminishing Returns WADD and a researcher-team model"
+    ] * 5
+    for row in rows:
+        assert None not in row
+        for metric in ("mse", "lml"):
+            assert row[f"{metric}_outcome"] in {
+                "favours Diminishing Returns WADD",
+                "favours the other model",
+                "not clear",
+            }
+
+    # A reader can run the script from outside the checkout with no input paths.
+    subprocess.run([sys.executable, plot.__file__], cwd=tmp_path, check=True)
+    with pymupdf.open(tmp_path / "paper_figures" / "Figure6.pdf") as doc:
+        text = " ".join(doc[0].get_text().split())
+        assert text.count("(baseline)") == 2
+        assert text.count("Off scale") == 1
+        for (_, metric), values in plot.read_comparisons(plot.DEFAULT_TABLE).items():
+            value, lo, hi = (plot.fmt(v, metric) for v in values)
+            assert f"{value} [{lo}, {hi}]" in text

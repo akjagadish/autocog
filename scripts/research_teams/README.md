@@ -6,6 +6,34 @@ Each comparison scores both models on the same held-out choices. Reference
 comparisons use all five teams’ data. Each team comparison uses the other
 four teams’ data. The test sets differ, so the row order carries no rank.
 
+## Recreate Figure 6 from the table
+
+Run this command from the repository root. The plotter needs only the
+[anonymized CSV](../../results/research_teams/results_table.csv) and its
+plotting dependencies, which `uv` installs automatically.
+
+```bash
+uv run --script scripts/plot_research_teams.py
+```
+
+With Python 3.11 or later, you can also run the script directly.
+
+```bash
+python -m pip install reportlab==5.0.0 pymupdf==1.26.7
+python scripts/plot_research_teams.py
+```
+
+Both commands write `Figure6.pdf`, `Figure6.png` and `Figure6_600dpi.png` to
+`paper_figures/`. For the paper’s typography, use `--font-dir` with a folder
+containing `Arial.ttf` and `Arial Bold.ttf`. The script checks the macOS system
+fonts by default and falls back to Helvetica when Arial is unavailable.
+
+The CSV preserves the registered table’s unrounded differences, 95% bootstrap
+intervals and outcomes. The first three rows are reference models. The next
+five share a generic label. Their positions give Team 1 through Team 5 in both
+panels, so preserve the row order. The table omits the two intermediate LML
+estimates and the notes column.
+
 ## Check the code without study inputs
 
 From the repository root, use a Python 3.12 environment with the NumPy and
@@ -51,11 +79,9 @@ python ../plot_research_teams.py runs/figure6/public/results_table.csv \
   --out-dir runs/figure6/figure
 ```
 
-The plotter saves the PDF and two PNGs. Use `--font-dir` with a directory
-containing `Arial.ttf` and `Arial Bold.ttf` to match the paper on systems
-without the macOS fonts. Keep the run directory private. Its `internal/`
-folder contains source identifiers, participant scores and the run log.
-The plotter reads only the comparison table.
+An explicit CSV path selects the new analysis output. Keep the run directory
+private. Its `internal/` folder contains source identifiers, participant
+scores and the run log.
 
 ## How the table maps to the panels
 
