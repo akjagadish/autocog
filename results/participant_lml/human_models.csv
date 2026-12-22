@@ -1,0 +1,15 @@
+study,model,name,n,mean_lml
+1,pi_1,Take-the-Best,247,-38.77199595141699
+1,pi_2,WADD,247,-15.072578947368424
+1,pi_3,Probabilistic Heuristic Selection,247,-43.055951417004046
+1,pi_4,Non-linear Subjective Weighting,247,-17.18517813765182
+1,pi_5,Rank-Based Weighting with Exponential Decay,247,-20.746526315789474
+1,pi_6,Threshold-Gated Compensatory Model,247,-16.43705668016194
+1,pi_7,Probabilistic Strategy Mixture,247,-17.123898785425105
+2,pi_1,Take-the-Best,218,-31.304711009174312
+2,pi_2,Tallying,218,-31.99853211009174
+2,pi_3,WADD,218,-22.83759174311927
+2,pi_4,Dynamic Strategy Selection,218,-21.596348623853213
+2,pi_5,Diminishing Returns WADD (first version),218,-21.287564220183487
+2,pi_6,Satisficing WADD,218,-20.985050458715595
+2,pi_7,Diminishing Returns WADD,218,-21.006917431192658

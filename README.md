@@ -214,6 +214,20 @@ unchanged when the `AutoPi` class was renamed to `AutoCog`.
 
 ## 7. Regenerating the analyses
 
+To reproduce **participant-level log marginal likelihood (SI Tables S3 and S5)**,
+run the following command from the repository root. No API key is required.
+
+```bash
+uv run --script scripts/participant_lml/run.py
+```
+
+This command scores both human studies from the archived choices, computes the
+three paired bootstrap intervals and rebuilds the recovery comparisons from
+[saved model means](results/participant_lml/recovery_scores.csv). It writes
+the tables to `build/participant_lml/`. See the [analysis instructions](scripts/participant_lml/README.md)
+to rescore all 75 simulated runs from their original trials or compare your
+output with the [published tables](results/participant_lml/).
+
 To reproduce **Figure 3B** from the archived ratings, run this command from
 the repository root. It requires no API key.
 

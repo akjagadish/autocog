@@ -1,0 +1,18 @@
+strategy,noise,runs,final_above_seeds,generator_minus_seed,generator_minus_final
+Take-the-Best,0.0,5,5,7.50,0.23
+Take-the-Best,0.5,5,5,5.07,0.64
+Take-the-Best,0.75,5,5,3.67,0.96
+Tallying,0.0,5,5,2.56,0.00
+Tallying,0.5,5,5,2.25,0.52
+Tallying,0.75,5,5,2.35,0.27
+WADD,0.0,5,5,11.18,6.33
+WADD,0.5,5,5,3.82,1.29
+WADD,0.75,5,5,3.73,0.49
+Alternating,0.0,3,3,69.09,4.57
+Perseveration,0.0,3,3,67.89,0.00
+Take-the-Worst,0.0,3,2,24.61,16.29
+Single-Cue,0.0,3,3,18.38,9.61
+Anti-Majority,0.0,3,3,30.82,14.87
+Strategies with noise < 1,,60,59,4.56,0.64
+Random,1.0,15,15,3.12,0.04
+All runs,,75,74,3.88,0.51
