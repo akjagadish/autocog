@@ -3,13 +3,17 @@
 from __future__ import annotations
 
 import json
+import sys
 from collections import Counter, defaultdict
 from pathlib import Path
 
-from scripts.jsonl_to_hilbig_exp import read_trials, write_experiment
+_REPO_ROOT = Path(__file__).resolve().parents[1]
+if str(_REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(_REPO_ROOT))
 
-RUN = (Path(__file__).resolve().parents[1] / "results"
-       / "human_decision_making_cardinal" / "ttb+tallying")
+from scripts.jsonl_to_hilbig_exp import read_trials, write_experiment  # noqa: E402
+
+RUN = _REPO_ROOT / "results" / "human_decision_making_cardinal" / "ttb+tallying"
 # Both historical text exports are retained as records of the original analysis.
 EXPERIMENTS = RUN / "analysis" / ".cache" / "study2"
 RUN_ID = "hdm_full_prolific_run"

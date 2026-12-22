@@ -162,6 +162,7 @@ else
   F5_EVAL=""
 fi
 run fig5A/convergence      -- $PY scripts/plot_autocog_convergence.py "$CARDINAL_HUMAN"
+run fig5CD/export          -- $PY scripts/export_study2.py --check
 run fig5CD/eval_human      -- $PY scripts/eval_human.py \
       --run-dir "$CARDINAL_HUMAN" --require-datasets 10 --out "$OUT/f5cd_eval_human"
 run fig5CD/eval_run_self   -- $PY scripts/eval_run_self.py \

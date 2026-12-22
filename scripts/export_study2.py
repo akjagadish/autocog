@@ -5,13 +5,20 @@ From the repository root, run python -m scripts.export_study2.
 
 from __future__ import annotations
 
+import argparse
 import csv
 import json
+import sys
 from collections import defaultdict
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
-from scripts import study2
-from scripts.jsonl_to_hilbig_exp import read_trials
+_REPO_ROOT = Path(__file__).resolve().parents[1]
+if str(_REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(_REPO_ROOT))
+
+from scripts import study2  # noqa: E402
+from scripts.jsonl_to_hilbig_exp import read_trials  # noqa: E402
 
 DEST = study2.RUN / "analysis" / "corrected"
 TRIAL_FIELDS = ("session", "cycle", "experiment", "trial", "option_a", "option_b",
@@ -88,4 +95,14 @@ def export(out_dir: Path = DEST) -> None:
 
 
 if __name__ == "__main__":
-    export()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--check", action="store_true",
+                        help="Rebuild in a temporary directory and compare both published CSVs.")
+    if parser.parse_args().check:
+        with TemporaryDirectory() as tmp:
+            export(Path(tmp))
+            for name in ("trials.csv", "correction_log.csv"):
+                if (Path(tmp) / name).read_bytes() != (DEST / name).read_bytes():
+                    raise SystemExit(f"Study 2 export differs from {DEST / name}")
+    else:
+        export()
