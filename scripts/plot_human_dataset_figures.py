@@ -34,6 +34,7 @@ _REPO_ROOT = Path(__file__).resolve().parents[1]
 if str(_REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT))
 
+from scripts import study2  # noqa: E402
 from scripts.eval_human_trajectory import (  # noqa: E402
     _draw_metric_trajectory_panel,
     plot_calibration_per_model,
@@ -90,6 +91,7 @@ def _final_cutoff(df: pd.DataFrame) -> int:
 def plot_metric_over_cycles(
     traj_df: pd.DataFrame, metric: str, nice: str, out_path: Path, *,
     theory_color: dict[str, str],
+    model_offsets: dict[str, float] | None = None,
 ) -> None:
     """One metric's trajectory over cycles: no title, "cycles" x-axis, integer
     ticks, no legend (publication styling)."""
@@ -102,7 +104,7 @@ def plot_metric_over_cycles(
         ax, traj_df, metric, nice,
         seeds_as_line=False, theory_color=theory_color,
         with_legend=False, xlabel="cycles", show_title=False,
-        integer_xticks=True,
+        integer_xticks=True, model_offsets=model_offsets,
     )
     fig.tight_layout()
     save_figure(fig, out_path)
@@ -165,46 +167,67 @@ def plot_mse_swarm_fig(
 # ---------------------------------------------------------------------------
 # Per-folder driver.
 # ---------------------------------------------------------------------------
-def _refresh(run_dir: Path) -> None:
+def _refresh(run_dir: Path, *, discovery_only: bool = False) -> None:
     """Re-run the eval pipelines so the CSVs are current before replotting."""
     from scripts import eval_hilbig, eval_run_self
     eval_run_self.main([
-        "--run-dir", str(run_dir), "--which", "all",
+        "--run-dir", str(run_dir), "--which", "both" if discovery_only else "all",
         "--ground-truth-label", "Human",
     ])
-    eval_hilbig.main(["--run-dir", str(run_dir)])
+    if not discovery_only:
+        eval_hilbig.main(["--run-dir", str(run_dir)])
 
 
 def build_figures(
     name: str, run_dir: Path, out_dir: Path, *, refresh: bool = False,
+    discovery_only: bool = False, evaluation_dir: Path | None = None,
 ) -> None:
     """Write the curated figure set for one human-dataset run into `out_dir`."""
     run_dir = Path(run_dir)
     out_dir = Path(out_dir)
     if refresh:
-        _refresh(run_dir)
+        _refresh(run_dir, discovery_only=discovery_only)
     out_dir.mkdir(parents=True, exist_ok=True)
 
     theory_color = theory_colors(run_dir)
-    _, other = _roles_from_colors(theory_color)
-    name_map = build_name_map(run_dir)
+    offsets = None
+    cardinal = study2.is_archive(run_dir)
+    if cardinal:
+        # Separate the two estimates within each cycle, including the nearly
+        # coincident final MSEs. Keep the WADD lineage on the left throughout.
+        offsets = {f"pi_{i}": (-0.095 if i in (3, 7) else 0.095) for i in range(2, 8)}
 
-    self_dir = run_dir / "analysis" / "eval_run_self"
+    self_dir = evaluation_dir or run_dir / "analysis" / "eval_run_self"
     traj = pd.read_csv(self_dir / "trajectory_all.csv")
     calib = pd.read_csv(self_dir / "calibration_points_all.csv")
+    if cardinal:
+        # Reject stale or incomplete evaluation tables before drawing any panel.
+        counts = calib.groupby(["cutoff_round", "model"]).size()
+        mse = traj[traj["metric"] == "mse"]
+        if (len(counts) != 10 or not counts.eq(84).all()
+                or set(counts.index.get_level_values(0)) != set(range(1, 6))
+                or calib.duplicated(["cutoff_round", "model", "experiment",
+                                     "option_a", "option_b"]).any()
+                or len(mse) != 20 or not mse["n_experiments"].eq(10).all()):
+            raise ValueError("Incomplete Study 2 evaluation. Refresh the discovery tables.")
     plot_metric_over_cycles(
         traj, "mse", r"$MSE_{\hat{p}(B)}$", out_dir / "mse_over_cycles.png",
-        theory_color=theory_color,
+        theory_color=theory_color, model_offsets=offsets,
     )
     plot_metric_over_cycles(
         traj, "pearson_r", r"$r_{\hat{p}(B)}$",
         out_dir / "pearson_r_over_cycles.png",
-        theory_color=theory_color,
+        theory_color=theory_color, model_offsets=offsets,
     )
     plot_final_calibration_scatter(
         calib, out_dir, "calibration_final", theory_color=theory_color,
     )
 
+    if discovery_only:
+        return
+
+    _, other = _roles_from_colors(theory_color)
+    name_map = build_name_map(run_dir)
     hilbig_dir = run_dir / "analysis" / "eval_hilbig"
     per_stim = pd.read_csv(hilbig_dir / "eval_hilbig_per_stimulus.csv")
     summary = pd.read_csv(hilbig_dir / "eval_hilbig_summary.csv")
@@ -233,13 +256,26 @@ def main(argv: list[str] | None = None) -> int:
         "--dataset", default=None,
         help="Only build this dataset (by name); default builds both.",
     )
+    p.add_argument(
+        "--discovery-only", action="store_true",
+        help="Plot only the discovery data. With --refresh, rebuild both evaluation views.",
+    )
+    p.add_argument("--evaluation-dir", type=Path, help="Read a temporary self-evaluation.")
+    p.add_argument("--out", type=Path, help="Write figures to this directory.")
     args = p.parse_args(argv)
+    if args.dataset and args.dataset not in dict(HUMAN_DATASETS):
+        p.error(f"Unknown dataset: {args.dataset}")
+    if (args.out or args.evaluation_dir) and not args.dataset:
+        p.error("Choose one --dataset when overriding input or output directories")
+    if args.evaluation_dir and args.refresh:
+        p.error("Use either --evaluation-dir or --refresh")
 
     for name, run_dir in HUMAN_DATASETS:
         if args.dataset and name != args.dataset:
             continue
-        out_dir = Path(run_dir) / "analysis" / "figures"
-        build_figures(name, Path(run_dir), out_dir, refresh=args.refresh)
+        out_dir = args.out or Path(run_dir) / "analysis" / "figures"
+        build_figures(name, Path(run_dir), out_dir, refresh=args.refresh,
+                      discovery_only=args.discovery_only, evaluation_dir=args.evaluation_dir)
     return 0
 
 

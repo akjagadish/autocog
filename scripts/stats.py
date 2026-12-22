@@ -15,6 +15,7 @@ Run:  python stats.py
 """
 from __future__ import annotations
 
+import os
 import sys
 from glob import glob
 from pathlib import Path
@@ -35,7 +36,7 @@ BIN = REPO / "results/recovery"
 CS1 = REPO / "results/human_decision_making_binary/ttb+wadd"            # binary human run (NLSWM)
 CS2 = REPO / "results/human_decision_making_cardinal/ttb+tallying"  # cardinal human run
 
-OUT = REPO / "results" / "stats"
+OUT = Path(os.environ.get("AUTOCOG_STATS_OUT") or REPO / "results" / "stats")
 OUT.mkdir(parents=True, exist_ok=True)
 
 ROWS: list[dict] = []
@@ -173,14 +174,42 @@ def cluster_b():
             print(f"  {fam:16s} surfaced {fmt(srow['mean'], srow['sem'])}  (n={int(srow['n_runs'])})")
 
 
-def cycle_effect_lme(run_dir: Path, *, section: str, line: str, label: str):
-    """Per-(cycle, experiment, model) fit table -> per-cycle best-surfaced
-    mean +/- SEM (across the 10 experiments) and a mixed-effects test of the
-    cycle effect: metric ~ cycle + (1|experiment), over all non-seed surfaced
-    theories. Backs the 'continue to get better over cycles' claim for either
-    human run. Negative beta on MSE / positive on r = improvement."""
-    pe = pd.read_csv(run_dir / "analysis/eval_run_self/per_experiment_summary_all.csv")
-    surf = pe[(pe["role"] == "surfaced") & (~pe["model"].isin(["pi_1", "pi_2"]))].copy()
+def nonseed_scores(pe: pd.DataFrame) -> pd.DataFrame:
+    """Keep every retained model-cycle score, excluding the two seeds."""
+    return pe[(pe["role"] == "surfaced") & ~pe["model"].isin(["pi_1", "pi_2"])]
+
+
+def experiment_slopes(pe: pd.DataFrame, *, study: str, line: str, src: str) -> None:
+    """Fit OLS to nine scores per experiment and test the mean of the ten slopes."""
+    from scipy import stats
+
+    active = nonseed_scores(pe)
+    keys = ["experiment", "cutoff_round", "model"]
+    counts = active.groupby(["experiment", "cutoff_round"]).size().unstack()
+    if (len(counts) != 10 or pe["experiment"].nunique() != 10
+            or active[keys].isna().any().any() or active.duplicated(keys).any()
+            or list(counts.columns) != [1, 2, 3, 4, 5]
+            or not (counts == [1, 2, 2, 2, 2]).all().all()):
+        raise ValueError(f"Incomplete or duplicate cycle data for {study}")
+    metrics = {"mse": "MSE", "pearson_r": "Pearson r"}
+    for metric in metrics:
+        if not np.isfinite(active[metric]).all():
+            raise ValueError(f"Incomplete {study} {metric} series")
+    # A retained model can recur across cycles. Only the experiment slopes
+    # enter the two-sided t-test, so each experiment contributes once.
+    for metric, label in metrics.items():
+        slopes = [stats.linregress(g["cutoff_round"], g[metric]).slope
+                  for _, g in active.groupby("experiment")]
+        t, p = stats.ttest_1samp(slopes, 0, alternative="two-sided")
+        result = f"{np.mean(slopes):.5f}, t({len(slopes)-1})={t:.2f}, p={p:.3g}"
+        add(f"{study} experiment slopes", line, f"Mean within-experiment {label} slope",
+            result, None, len(slopes), src)
+        print(f"  [{study}] Mean within-experiment {label} slope: {result}")
+
+
+def cycle_summaries(pe: pd.DataFrame, *, study: str, section: str, line: str, label: str):
+    """Report per-cycle best fits and retain the original mixed models for comparison."""
+    surf = nonseed_scores(pe)
     src = f"{label}/analysis/eval_run_self/per_experiment_summary_all.csv (non-seed surfaced)"
     for metric, best in (("mse", "min"), ("pearson_r", "max")):
         for c, g in surf.groupby("cutoff_round"):
@@ -190,23 +219,22 @@ def cycle_effect_lme(run_dir: Path, *, section: str, line: str, label: str):
             add(f"{section} per-cycle best-surfaced", line,
                 f"{metric}_pB best-surfaced @ cycle {int(c)} ({pick})",
                 float(v.mean()), float(v.std(ddof=1) / np.sqrt(len(v))), int(len(v)), src)
-    try:
-        import statsmodels.formula.api as smf
-        import warnings
-        for metric in ("mse", "pearson_r"):
-            d = surf.rename(columns={metric: "y", "cutoff_round": "cycle"})
-            with warnings.catch_warnings():
-                warnings.simplefilter("ignore")
-                m = smf.mixedlm("y ~ cycle", d, groups=d["experiment"]).fit()
-            b, se, p = m.params["cycle"], m.bse["cycle"], m.pvalues["cycle"]
-            add(f"{section} cycle effect (LME)", line,
-                f"{metric}_pB ~ cycle + (1|experiment): beta_cycle",
-                f"{b:+.5f} (SE {se:.5f}), z={b / se:+.2f}, p={p:.3g}, n={len(d)}",
-                None, int(d["experiment"].nunique()), src)
-            print(f"  [{label}] LME {metric:9s}: beta_cycle={b:+.5f} SE={se:.5f} "
-                  f"z={b / se:+.2f} p={p:.3g}")
-    except Exception as e:
-        print(f"  [{label}] LME skipped: {type(e).__name__}: {e}", file=sys.stderr)
+
+    # A random intercept does not account for identical scores across cycles.
+    import statsmodels.formula.api as smf
+    import warnings
+    for metric in ("mse", "pearson_r"):
+        d = surf.rename(columns={metric: "y", "cutoff_round": "cycle"})
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            m = smf.mixedlm("y ~ cycle", d, groups=d["experiment"]).fit()
+        b, se, p = m.params["cycle"], m.bse["cycle"], m.pvalues["cycle"]
+        add(f"{study} secondary LME", line,
+            f"{metric}_pB ~ cycle + (1|experiment): beta_cycle",
+            f"{b:+.5f} (SE {se:.5f}), z={b / se:+.2f}, p={p:.3g}, n={len(d)}",
+            None, int(d["experiment"].nunique()), src)
+        print(f"  [{label}] Secondary LME {metric:9s}: beta_cycle={b:+.5f} SE={se:.5f} "
+              f"z={b / se:+.2f} p={p:.3g}")
 
 
 # ===========================================================================
@@ -229,8 +257,7 @@ def cluster_c():
         print(f"  pi_4 {metric:9s} final cycle {int(last['cutoff_round'])}: "
               f"{fmt(last['mean_across_exps'], last['sem_across_exps'])}")
 
-    # "gets better over cycles" = best surfaced theory at each cycle
-    surf = traj[traj["role"].isin(["survivor", "surfaced"])] if "role" in traj else traj
+    # Descriptive endpoints for the best non-seed model at each cycle.
     for metric, better in (("mse", "min"), ("pearson_r", "max")):
         sub = traj[traj["metric"] == metric]
         # best surfaced per cutoff among non-seed models (pi_3..)
@@ -244,8 +271,10 @@ def cluster_c():
                 None, None, tsrc)
             print(f"  best-surfaced {metric}: {c_first['mean_across_exps']:.4f} -> {c_last['mean_across_exps']:.4f}")
 
-    # per-cycle best-surfaced mean +/- SEM + mixed-effects cycle test
-    cycle_effect_lme(CS1, section="C. Case study 1", line="273", label="ttb+wadd")
+    scores = Path("analysis/eval_run_self/per_experiment_summary_all.csv")
+    pe = pd.read_csv(CS1 / scores)
+    experiment_slopes(pe, study="C. Study 1", line="273", src=f"ttb+wadd/{scores}")
+    cycle_summaries(pe, study="C. Study 1", section="C. Case study 1", line="273", label="ttb+wadd")
 
     # final leaderboard (Fig 4J), pooled-stimulus eval_hilbig
     lb = pd.read_csv(CS1 / "analysis/eval_hilbig/eval_hilbig_summary.csv")
@@ -275,14 +304,45 @@ def reliability_floor(run_dir: Path):
 # ===========================================================================
 # CLUSTER D -- case study 2, cardinal human run (Fig 5); lines 354, 372
 # ===========================================================================
+def study2_comparisons(pe: pd.DataFrame) -> None:
+    """Pair models by experiment, giving the ten experiments equal weight."""
+    from scipy import stats
+
+    src = "ttb+tallying/analysis/eval_run_self/per_experiment_summary_all.csv"
+    last = pe[pe["cutoff_round"] == pe["cutoff_round"].max()]
+    final = last.pivot(index="experiment", columns="model", values=["mse", "pearson_r"])
+    mse = final["mse"]
+    r = final["pearson_r"]
+    if len(final) != 10 or mse.isna().any().any() or r[["pi_6", "pi_7"]].isna().any().any():
+        raise ValueError("Study 2 requires ten complete experiment comparisons")
+    seeds = mse[["pi_1", "pi_2"]].mean(axis=1)
+    finalists = mse[["pi_6", "pi_7"]].mean(axis=1)
+    section = "D. Case study 2 paired tests (Fig 5C/D)"
+    for name, values in (("seeds", seeds), ("finalists", finalists)):
+        add(section, "354", f"Mean MSE of the two {name}", values.mean(),
+            values.sem(), len(values), src)
+    for name, delta in (
+        ("MSE, finalists minus seeds", finalists - seeds),
+        ("MSE, DR minus Satisficing", mse["pi_7"] - mse["pi_6"]),
+        ("Pearson r, DR minus Satisficing", r["pi_7"] - r["pi_6"]),
+    ):
+        t, p = stats.ttest_1samp(delta, 0)
+        add(section, "354", name,
+            f"t({len(delta)-1})={t:.2f}, p={p:.3g}, |dz|={abs(t)/np.sqrt(len(delta)):.2f}",
+            None, len(delta), src)
+
+    experiment_slopes(pe, study="D. Study 2", line="354", src=src)
+
+
 def cluster_d():
     print("\n" + "=" * 78 + "\nCLUSTER D  case study 2 (cardinal, DR-WADD) Fig 5\n" + "=" * 78)
     traj = pd.read_csv(CS2 / "analysis/eval_run_self/trajectory_all.csv")
     tsrc = "ttb+tallying/analysis/eval_run_self/trajectory_all.csv  (mean across 10 experiments)"
     survivors = {"pi_6": "Satisficing WADD", "pi_7": "Diminishing-Returns WADD"}
 
-    # per-cycle best-surfaced mean +/- SEM + mixed-effects cycle test (line 354)
-    cycle_effect_lme(CS2, section="D. Case study 2", line="354", label="ttb+tallying")
+    pe = pd.read_csv(CS2 / "analysis/eval_run_self/per_experiment_summary_all.csv")
+    study2_comparisons(pe)
+    cycle_summaries(pe, study="D. Study 2", section="D. Case study 2", line="354", label="ttb+tallying")
 
     # line 354: improvement over cycles for the concave/DR slot (WADD pi_3 cycle1 -> pi_7 cycle5)
     for metric in ("mse", "pearson_r"):
@@ -314,8 +374,9 @@ def cluster_d():
     csrc = "ttb+tallying/analysis/eval_run_self/calibration_points_all.csv (final cutoff, pooled stimuli)"
     for model, name in survivors.items():
         sub = cal[cal["model"] == model]
-        if sub.empty:
-            continue
+        if len(sub) != 84 or sub.duplicated(["experiment", "option_a", "option_b"]).any():
+            raise ValueError("Expected 84 Study 2 design points per finalist. "
+                             "Refresh the discovery analysis before computing statistics.")
         h, m = sub["p_b_human"].to_numpy(), sub["p_b_model"].to_numpy()
         pooled_r = float(np.corrcoef(h, m)[0, 1])
         pooled_mse = float(np.mean((h - m) ** 2))
@@ -448,6 +509,8 @@ def main():
         try:
             fn()
         except Exception as e:  # keep going; report which cluster failed
+            if fn in (cluster_c, cluster_d):
+                raise  # Never overwrite the table with a partial human study.
             print(f"!! {fn.__name__} failed: {type(e).__name__}: {e}", file=sys.stderr)
     render()
 

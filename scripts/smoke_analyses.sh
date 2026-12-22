@@ -120,6 +120,10 @@ run fig3A/recovery_correlation -- $PY scripts/recovery_correlation.py \
 run fig3A/per_model            -- $PY scripts/plot_recovery_per_model.py \
       --results-root "$RECOVERY" --families "${CANON3[@]}" --noises 0.0 \
       --n-draws 3 --seed 0 --out-dir "$OUT/f3a_per_model"
+run fig3C/model_comparison    -- $PY scripts/plot_recovery_model_comparison.py \
+      --inputs "Gemini=$RECOVERY/analysis/per_model/recovery_long.csv" \
+               "Claude=results/recovery_anthropic/analysis/per_model/recovery_long.csv" \
+      --out "$OUT/f3c_comparison"
 run fig3A/vs_clean_gt          -- $PY scripts/plot_recovery_vs_clean_gt.py \
       --results-root "$RECOVERY" --families ttb_sampling --noises 0.0 \
       --n-draws 3 --out "$OUT/f3a_clean.png"
@@ -151,16 +155,26 @@ run fig4/human_datasets    -- $PY scripts/plot_human_dataset_figures.py \
 # Case study 2 (cardinal cues, seeds TTB+Tallying) + preregistered follow-up.
 group fig5
 want && echo "[Figure 5] case study 2 (cardinal) + preregistered study"
+if want; then
+  # A reused OUT directory must never let stale tables pass this run.
+  F5_EVAL=$(mktemp -d "$OUT/f5_eval.XXXXXX") || exit 1
+else
+  F5_EVAL=""
+fi
 run fig5A/convergence      -- $PY scripts/plot_autocog_convergence.py "$CARDINAL_HUMAN"
+run fig5CD/export          -- $PY scripts/export_study2.py --check
 run fig5CD/eval_human      -- $PY scripts/eval_human.py \
-      --run-dir "$CARDINAL_HUMAN" --out "$OUT/f5cd_eval_human"
+      --run-dir "$CARDINAL_HUMAN" --require-datasets 10 --out "$OUT/f5cd_eval_human"
+run fig5CD/eval_run_self   -- $PY scripts/eval_run_self.py \
+      --run-dir "$CARDINAL_HUMAN" --n-subjects 5 --which all \
+      --exp-out "$F5_EVAL/inputs" --out "$F5_EVAL" --ground-truth-label Human
 # --rounds must be given: the default (5 10 15 20 25) was tuned for a 25-round
 # Centaur run and overruns every shipped run, which have 5 cycles.
 run fig5CD/trajectory      -- $PY scripts/eval_human_trajectory.py \
       --run-dir "$CARDINAL_HUMAN" --rounds 1 2 3 4 5 --n-subjects 5 \
-      --out "$OUT/f5cd_traj"
+      --human-data "$F5_EVAL/inputs" --out "$OUT/f5cd_traj"
 run fig5/human_datasets    -- $PY scripts/plot_human_dataset_figures.py \
-      --dataset hdm_full_prolific_run_full
+      --dataset hdm_full_prolific_run_full --evaluation-dir "$F5_EVAL" --out "$F5_EVAL/figures"
 run fig5FHI/preregistration -- $PY scripts/plot_preregistration_figures.py \
       --bundle-dir "$PREREG_BUNDLE"
 skip fig5/prereg_eval_models \
@@ -219,8 +233,6 @@ run si/jsonl_to_hilbig_exp     -- $PY scripts/jsonl_to_hilbig_exp.py \
 # --- analyses whose inputs or credentials are not available here --------------
 skip si/judge_similarity \
       "calls the Gemini LLM judge; needs a real API key. Its outputs (judge_similarity_{desc,joint}.csv) ARE committed under results/recovery/<family>/noise=*/, which is what plot_similarity reads."
-skip si/hilibig_battery_aggregate \
-      "aggregate_hilibig_battery.py + plot_hilibig_battery_{aggregate,correlation}.py consume per-run hilibig_battery outputs that are not committed; regenerate them with scripts/rerun_hilibig_battery.sh first."
 skip prereg/pipeline \
       "scripts/preregistration/{build,search,run_experiment,download_data,download_firebase,analyse,model_preference}.py drive live Firebase/Prolific data collection and need credentials + the raw per-participant drop, which is not committed. The frozen battery (battery.json) and the aggregated h1/h2/h3 CSVs that the paper reports ARE committed."
 

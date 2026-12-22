@@ -26,10 +26,8 @@ HARNESS = ROOT / "scripts" / "smoke_analyses.sh"
 # than invoked. Each entry needs a reason, so this cannot become a junk drawer.
 NOT_INVOKED: dict[str, str] = {
     "figure_style.py": "shared style module, imported not run",
+    "study2.py": "session matching helper imported by the human evaluations",
     "judge_similarity.py": "needs a live LLM judge; covered by a documented skip",
-    "aggregate_hilibig_battery.py": "consumes uncommitted per-run battery outputs; documented skip",
-    "plot_hilibig_battery_aggregate.py": "same battery outputs; documented skip",
-    "plot_hilibig_battery_correlation.py": "same battery outputs; documented skip",
     "smoke_analyses.sh": "the harness itself",
 }
 

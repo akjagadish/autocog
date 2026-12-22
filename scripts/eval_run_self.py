@@ -12,7 +12,8 @@ Two views (generic naming):
 
 Each view writes a calibration scatter PNG + a MAE/MSE/r trajectory PNG plus
 CSVs. Outputs under <run>/analysis/eval_run_self/; converted .txt under
-<run>/observations/self_exp/. Self-contained: no dependency on
+<run>/observations/self_exp/ (Study 2 uses a local cache so its historical
+exports stay intact). Self-contained: no dependency on
 eval_centaur_self; reuses only the run-agnostic eval/plot infrastructure.
 """
 
@@ -30,6 +31,7 @@ _REPO_ROOT = Path(__file__).resolve().parents[1]
 if str(_REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT))
 
+from scripts import study2  # noqa: E402
 from scripts.eval_human import (  # noqa: E402
     resolve_base_theories,
     resolve_surfaced_theories,
@@ -74,6 +76,10 @@ def prepare_experiments(
     """Convert every observations/data/round_NNN_obs_MM.jsonl to a
     Hilbig-shaped .txt, pinning that obs's validities from state.json.
     Returns the sorted list of written paths."""
+    if study2.is_archive(run_dir):
+        return study2.prepare(out_dir, run_dir=run_dir)
+    if out_dir is not None:
+        study2.check_destination(study2.RUN, out_dir)
     out_dir = out_dir or (run_dir / "observations" / "self_exp")
     out_dir.mkdir(parents=True, exist_ok=True)
     state = json.loads(
