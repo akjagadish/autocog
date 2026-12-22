@@ -237,11 +237,12 @@ uv run python scripts/plot_autocog_convergence.py
 # Figure 4G-J — generalisation to Hilbig & Moshagen (2014)
 uv run python scripts/eval_hilbig.py --run-dir results/human_decision_making_binary/ttb+wadd
 
-# Every number quoted in the paper, as one table -> results/stats/
-uv run python scripts/stats.py
+# Summary statistics and exploratory cycle trends -> results/stats/
+uv run --no-sync python scripts/stats.py
+uv run --no-sync python -m pytest -q tests/test_cycle_slopes.py tests/test_study2.py tests/test_export_study2.py
 ```
 
-`scripts/stats.py` collects each reported quantity (value, SEM, n, source) into
+`scripts/stats.py` collects summary statistics (value, SEM, n, source) in
 `results/stats/stats_results.csv` plus a rendered `stats_summary.{png,pdf}`. It
 reads the derived tables under `results/recovery/analysis/`, so run
 `recovery_correlation.py` and `plot_recovery_per_model.py` first if those are
@@ -253,6 +254,30 @@ level — it is the source of the synthetic `random` family baseline, which
 
 Most scripts write into an `analysis/` subdirectory of the tree they read;
 pass `-h` for the flags.
+
+### Exploratory cycle trends in Studies 1 and 2
+
+The SI reports the change in mean squared error (MSE) across cycles under
+“Human experiments.” For each of the ten experiments in a study, we fit an
+ordinary least squares regression of MSE on cycle (1–5). Each retained
+non-seed model contributes one score per cycle in which it appears. This gives
+nine scores per experiment, one in cycle 1 and two in each of cycles 2–5.
+
+We compared the mean of the ten slopes with zero using a two-sided one-sample
+*t*-test. Eight of the ten Study 1 slopes were negative.
+The mean slope was −0.01391 per cycle, *t*(9) = −2.02,
+*p* = 0.0745. In Study 2, nine slopes were negative. The mean was −0.00637
+per cycle, *t*(9) = −2.84, *p* = 0.0193.
+
+Each study followed a single run. The test assumes independent slopes, but
+AutoCog designed experiments in pairs and used earlier observations to revise
+the models. We therefore treat both tests as exploratory.
+
+The [statistics table](results/stats/stats_results.csv) also reports slopes
+for Pearson correlation. We retain the original mixed models as secondary
+comparisons. Their experiment-specific intercepts do not account for the
+identical scores a retained model receives across cycles on a given experiment.
+Figures 4C–D and 5C–D show model means and standard errors across experiments.
 
 ### Study 2 discovery data (Figure 5C–F)
 
