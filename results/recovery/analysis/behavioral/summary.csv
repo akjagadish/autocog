@@ -1,0 +1,17 @@
+rule,noise,runs,matches
+ttb,0.0,5,5
+tallying,0.0,5,5
+wadd,0.0,5,2
+all,0.0,15,12
+ttb,0.5,5,4
+tallying,0.5,5,3
+wadd,0.5,5,2
+all,0.5,15,9
+ttb,0.75,5,3
+tallying,0.75,5,3
+wadd,0.75,5,1
+all,0.75,15,7
+ttb,1.0,5,0
+tallying,1.0,5,1
+wadd,1.0,5,1
+all,1.0,15,2

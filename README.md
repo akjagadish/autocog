@@ -260,6 +260,18 @@ data and search history, so we average their scores first. The bars show the
 mean and the error bars show one SEM across 15 runs, five each for Take-the-Best,
 Tallying and WADD. The paper excludes the fully random condition (noise 1.0).
 
+To reproduce **SI Figure S5**, run the following command from the repository
+root. It groups the [saved classifications](results/recovery/analysis/behavioral/finalists.csv)
+by run and draws the [preference comparison](results/recovery/analysis/behavioral/FigureS5.pdf).
+
+```bash
+uv run --script scripts/figure_s5/run.py
+```
+
+Add `--recompute --jobs 4` to evaluate all 120 archived predictors again.
+The [analysis instructions](scripts/figure_s5/README.md) explain the tests
+for preferences and ties, the fully randomized control and the output files.
+
 To recreate **Figure 6** from the [anonymized results table](results/research_teams/results_table.csv),
 run this command from the repository root.
 
