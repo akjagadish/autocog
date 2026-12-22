@@ -26,10 +26,8 @@ HARNESS = ROOT / "scripts" / "smoke_analyses.sh"
 # than invoked. Each entry needs a reason, so this cannot become a junk drawer.
 NOT_INVOKED: dict[str, str] = {
     "figure_style.py": "shared style module, imported not run",
+    "study2.py": "session matching helper imported by the human evaluations",
     "judge_similarity.py": "needs a live LLM judge; covered by a documented skip",
-    "aggregate_hilibig_battery.py": "consumes uncommitted per-run battery outputs; documented skip",
-    "plot_hilibig_battery_aggregate.py": "same battery outputs; documented skip",
-    "plot_hilibig_battery_correlation.py": "same battery outputs; documented skip",
     "smoke_analyses.sh": "the harness itself",
 }
 
@@ -133,7 +131,7 @@ def test_stats_script_honours_the_output_override() -> None:
     assert '"results" / "stats"' in src
 
 
-@pytest.mark.parametrize("group", ["fig1", "fig3", "fig4", "fig5", "si", "loop"])
+@pytest.mark.parametrize("group", ["fig1", "fig3", "fig4", "fig5", "fig6", "si", "loop"])
 def test_each_group_has_at_least_one_step(group: str) -> None:
     """A group that runs nothing would report a vacuous pass."""
     text = _harness_text()

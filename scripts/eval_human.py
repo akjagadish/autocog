@@ -67,14 +67,10 @@ _REPO_ROOT = Path(__file__).resolve().parents[1]
 if str(_REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT))
 
+from scripts import study2  # noqa: E402
 from src.theory import Theory  # noqa: E402
 
-
-
-HUMAN_DATA_DEFAULT: Path = (
-    _REPO_ROOT / "results" / "human_decision_making_cardinal"
-    / "ttb+tallying" / "prolific_exp"
-)
+HUMAN_DATA_DEFAULT: Path = study2.EXPERIMENTS
 CANONICAL_YAML_DIR: Path = _REPO_ROOT / "theories" / "heuristic_decision_making"
 
 # Mirrors `scripts.recovery_battery.INT_PARAM_KEYS`. Inlined so this script
@@ -473,6 +469,22 @@ class _ModelSpec:
     theory: Theory
 
 
+def summarize_fit(
+    model_mean: np.ndarray, human_pb: np.ndarray,
+) -> tuple[float, float, float]:
+    """MAE / MSE / Pearson r of model vs human P(B). r is NaN if either
+    vector is constant."""
+    diff = model_mean - human_pb
+    mae = float(np.mean(np.abs(diff)))
+    mse = float(np.mean(diff * diff))
+    # A constant vector can have a tiny nonzero floating-point standard deviation.
+    if np.ptp(model_mean) > 1e-12 and np.ptp(human_pb) > 1e-12:
+        r = float(np.corrcoef(model_mean, human_pb)[0, 1])
+    else:
+        r = float("nan")
+    return mae, mse, r
+
+
 def evaluate_models(
     *,
     base: dict[str, Theory],
@@ -547,13 +559,7 @@ def evaluate_models(
                 "n_trials_human": int(n_h),
             })
 
-        diff = model_p - human_p
-        mae = float(np.mean(np.abs(diff)))
-        mse = float(np.mean(diff * diff))
-        if model_p.std() > 0 and human_p.std() > 0:
-            r = float(np.corrcoef(model_p, human_p)[0, 1])
-        else:
-            r = float("nan")
+        mae, mse, r = summarize_fit(model_p, human_p)
         summary_rows.append({
             "model": m.label, "role": m.role,
             "n_stimuli": len(pairs),
@@ -713,6 +719,8 @@ def _gather_human_paths(path: Path) -> list[Path]:
     """Resolve `--human-data` to a list of dataset files. A directory
     expands to every `*.txt` under it (sorted); a file becomes a
     single-item list."""
+    if path.resolve() == study2.EXPERIMENTS:
+        return study2.prepare()
     if path.is_dir():
         files = sorted(path.glob("*.txt"))
         if not files:
@@ -832,8 +840,10 @@ def main(argv: list[str] | None = None) -> int:
         ),
     )
     p.add_argument("--run-dir", type=Path, required=True)
+    p.add_argument("--require-datasets", type=int,
+                   help="Fail unless this many datasets are supplied and all are scored.")
     p.add_argument(
-        "--human-data", type=Path, default=HUMAN_DATA_DEFAULT,
+        "--human-data", type=Path,
         help=(
             "Human-data file or directory. A directory expands to every "
             "*.txt under it; each dataset gets its own output subdir "
@@ -911,7 +921,14 @@ def main(argv: list[str] | None = None) -> int:
         f"n_subjects={args.n_subjects} seed={args.seed}"
     )
 
-    human_paths = _gather_human_paths(args.human_data)
+    if args.human_data is None and study2.is_archive(args.run_dir):
+        human_paths = study2.prepare(run_dir=args.run_dir)
+        args.human_data = human_paths[0].parent
+    else:
+        args.human_data = args.human_data or HUMAN_DATA_DEFAULT
+        human_paths = _gather_human_paths(args.human_data)
+    if args.require_datasets is not None and len(human_paths) != args.require_datasets:
+        p.error(f"Expected {args.require_datasets} datasets, found {len(human_paths)}")
     print(
         f"[eval_hilbig] {len(human_paths)} human dataset(s) under "
         f"{args.human_data}"
@@ -947,6 +964,8 @@ def main(argv: list[str] | None = None) -> int:
         )
         for name, err in failures:
             print(f"  - {name}: {err}", file=sys.stderr)
+    if len(failures) == len(human_paths) or (failures and args.require_datasets is not None):
+        return 1
     return 0
 
 
