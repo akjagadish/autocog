@@ -228,6 +228,18 @@ the tables to `build/participant_lml/`. See the [analysis instructions](scripts/
 to rescore all 75 simulated runs from their original trials or compare your
 output with the [published tables](results/participant_lml/).
 
+To reproduce **SI Table S4** from the [aggregate simulation scores](results/participant_lml/range_scores.csv),
+run the parameter-range sensitivity analysis separately.
+
+```bash
+uv run --script scripts/participant_lml/table_s4.py
+```
+
+The command writes the [table](results/participant_lml/table_s4.csv) and
+both comparisons for each of 3,900 simulated datasets to `build/participant_lml/`.
+The [simulation instructions](scripts/participant_lml/README.md#parameter-range-sensitivity-si-table-s4)
+describe how to regenerate the choices and rescore the models.
+
 To reproduce **Figure 3B** from the archived ratings, run this command from
 the repository root. It requires no API key.
 

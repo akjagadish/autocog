@@ -1,0 +1,11 @@
+condition,simulated_ranges,datasets,original_first,matching_first
+B0,Original ranges,450,450,450
+beta_low,"Inverse temperature [0.1, 10.05]",450,450,450
+beta_high,"Inverse temperature [10.05, 20]",450,410,410
+beta_wide,"Inverse temperature [0.1, 40]",450,448,448
+eps_low,"Lapse probability [0, 0.25]",450,437,450
+eps_high,"Lapse probability [0.25, 0.5]",450,440,450
+eps_wide,"Lapse probability [0, 1]",450,386,450
+joint_wide,"Inverse temperature [0.1, 40] and lapse probability [0, 1]",450,391,450
+w_low,"WADD cue weights [0, 0.5]",150,150,150
+w_high,"WADD cue weights [0.5, 1]",150,140,150

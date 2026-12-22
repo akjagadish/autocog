@@ -1,8 +1,12 @@
 # Participant-level log marginal likelihood
 
 Run these commands from the repository root. They use the archived AutoCog
-experiments and require no API key. The analysis evaluates the choices that
-the models were developed on. It measures post hoc fit.
+experiments and require no API key. For the parameter-range sensitivity
+analysis, see [SI Table S4](#parameter-range-sensitivity-si-table-s4) below.
+
+## Post hoc fit (SI Tables S3 and S5)
+
+The following command evaluates the choices used to develop the models.
 
 ```bash
 uv run --script scripts/participant_lml/run.py
@@ -99,3 +103,84 @@ each run. In 74 of 75 runs the better finalist exceeded both seeds. The
 median of the generating model's advantage across runs was 3.88 nats over
 the better seed and 0.51 nats over the better finalist. The Random row pools
 the 15 runs with action noise 1.
+
+## Parameter-range sensitivity (SI Table S4)
+
+To reproduce both columns of [Table S4](../../results/participant_lml/table_s4.csv),
+run
+
+```bash
+uv run --script scripts/participant_lml/table_s4.py
+```
+
+The command reads [range_scores.csv](../../results/participant_lml/range_scores.csv)
+and writes two files to `build/participant_lml/` or the directory given by
+`--out-dir`.
+
+* `table_s4.csv` gives the number of datasets in each condition and the number
+  in which the generating model ranked first under each scoring rule.
+* `range_comparisons.csv` identifies the best distinct alternative for each
+  dataset and reports both LML differences (generator minus alternative),
+  their Monte Carlo standard errors and the two first-place indicators.
+
+### What changes between columns
+
+For each of the 45 Figure 3A runs, we simulated ten new datasets per
+condition. We kept the experimental designs, sample sizes, action noise and
+candidate models fixed. Each dataset contains ten experiments with 25
+simulated participants each. Eight conditions cover all 45 runs. The two
+cue-weight conditions apply only to the 15 WADD runs. This gives 3,900
+datasets in total.
+
+[range_simulation.py](range_simulation.py) draws one parameter vector per
+participant. The original uniform ranges are [0.1, 20] for inverse temperature,
+[0, 0.5] for lapse probability and [0, 1] for each WADD cue weight.
+Each row of Table S4 specifies which ranges changed for simulation. Within
+each replicate, conditions share the same underlying random numbers.
+Action noise acts separately on the resulting probabilities.
+
+The score file contains six rows per dataset. Each row reports the sum of
+participant LMLs in nats (`total_lml`) and its Monte Carlo standard error
+(`mc_se`). Five rows use the original ranges to score the generator, both
+seeds and both finalists. The sixth rescores the generator with the ranges
+used for simulation. Both comparisons use the same choices and the same
+highest-scoring distinct alternative. In the original-range condition the
+two generator estimates use independent draws from the same distribution.
+
+We excluded `pi_3` as a duplicate of the generator in the five Tallying runs
+with zero action noise. The simulation code checks the parameter ranges and
+compares predictions at 500 shared draws per experiment. A first-place
+finish requires a lead **greater than one nat and greater than twice the
+Monte Carlo standard error of the difference**. The code combines the two
+models' Monte Carlo standard errors in quadrature.
+
+For example, with lapse probabilities drawn from [0, 1], the generating
+model ranked first in 386 of 450 datasets under the original scoring ranges
+and in all 450 with matching ranges. For inverse temperatures drawn from
+[10.05, 20], the count was 410 of 450 in both columns.
+
+### Regenerate the choices and model scores
+
+The replay executes the archived prediction functions. Use a trusted
+checkout. For a quick check of one run, use
+
+```bash
+uv run --script scripts/participant_lml/table_s4.py --replay --preview --run recovery-wadd_sampling-0.5-2
+```
+
+The preview uses two draws per set and writes only to `range_preview/`.
+Omit `--preview` for the published draw counts. A single run writes scores
+under `range_replay/`. To regenerate the complete score file, comparisons
+and table with four workers, run
+
+```bash
+uv run --script scripts/participant_lml/table_s4.py --replay --jobs 4
+```
+
+The original scoring jobs took about 119 CPU hours in total. For most
+models we used two sets of 200,000 draws, each split into eight batches.
+For the three models with internal sampling we used two sets of 2,000 or
+400 draws, each split into 20 batches. The program averages likelihoods
+across equal-sized batches before taking logs. It estimates Monte Carlo
+variance by leaving out one batch at a time for all participants in an
+experiment, then adds the variances across independent experiments.
