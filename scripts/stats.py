@@ -15,8 +15,8 @@ Run:  python stats.py
 """
 from __future__ import annotations
 
+import os
 import sys
-from glob import glob
 from pathlib import Path
 
 import numpy as np
@@ -26,6 +26,7 @@ REPO = Path(__file__).resolve().parents[1]
 if str(REPO) not in sys.path:
     sys.path.insert(0, str(REPO))
 
+from scripts.plot_similarity import figure3b_scores, pool_across_families  # noqa: E402
 from scripts.recovery_correlation import (  # noqa: E402
     _best_surfaced_by_metric,
     summarise,
@@ -35,7 +36,7 @@ BIN = REPO / "results/recovery"
 CS1 = REPO / "results/human_decision_making_binary/ttb+wadd"            # binary human run (NLSWM)
 CS2 = REPO / "results/human_decision_making_cardinal/ttb+tallying"  # cardinal human run
 
-OUT = REPO / "results" / "stats"
+OUT = Path(os.environ.get("AUTOCOG_STATS_OUT") or REPO / "results" / "stats")
 OUT.mkdir(parents=True, exist_ok=True)
 
 ROWS: list[dict] = []
@@ -115,21 +116,13 @@ def cluster_a():
         s = g.loc["surfaced"]
         print(f"  line223  surfaced @ eps={noise}: {fmt(s['mean'], s['sem'])}")
 
-    # ---- line 226: LLM-judge mechanism similarity, pooled (description mode) ----
-    rows = []
-    for f in sorted(glob(str(BIN / "*_sampling/noise=*/judge_similarity_desc.csv"))):
-        noise = float(Path(f).parent.name.split("=")[1])
-        d = pd.read_csv(f)
-        d = d[["similarity"]].dropna().assign(noise=noise)
-        rows.append(d)
-    jdf = pd.concat(rows, ignore_index=True)
-    jsrc = "*_sampling/noise=*/judge_similarity_desc.csv  (description mode; per-theory mean of 3 votes)"
-    for noise in sorted(jdf["noise"].unique()):
-        sub = jdf[jdf["noise"] == noise]["similarity"]
-        mean, sem, nn = sub.mean(), sub.std(ddof=1) / np.sqrt(len(sub)), len(sub)
+    # ---- line 226: the same joint ratings and run averages as Figure 3B ----
+    jsrc = "judge_similarity_joint.csv (2 models per run)"
+    joint = pool_across_families(figure3b_scores(BIN), "joint")
+    for noise, stat in sorted(joint.items()):
         add("A. LLM-judge mechanism similarity (Fig 3B)", "226",
-            f"judge similarity (0-1) @ noise={noise}, pooled", float(mean), float(sem), int(nn), jsrc)
-        print(f"  line226  judge sim @ eps={noise}: {fmt(mean, sem)}  (n={nn})")
+            f"judge similarity (0-1) @ noise={noise}, run means", stat.mean, stat.sem, stat.n, jsrc)
+        print(f"  line226  judge sim @ eps={noise}: {fmt(stat.mean, stat.sem)}  (n={stat.n} runs)")
 
 
 # ===========================================================================
@@ -444,7 +437,9 @@ def cluster_f():
 
 
 def main():
-    for fn in (cluster_a, cluster_b, cluster_c, cluster_d, cluster_f):
+    # Never overwrite the table with a partial or invalid Figure 3B sample.
+    cluster_a()
+    for fn in (cluster_b, cluster_c, cluster_d, cluster_f):
         try:
             fn()
         except Exception as e:  # keep going; report which cluster failed

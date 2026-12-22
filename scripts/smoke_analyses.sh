@@ -130,7 +130,7 @@ run fig3A/clean_vs_noisy_gt    -- $PY scripts/plot_recovery_clean_vs_noisy_gt.py
       --results-root "$RECOVERY" --families ttb_sampling --noises 0.0 \
       --n-draws 3 --out "$OUT/f3a_cvn.png"
 run fig3B/plot_similarity      -- $PY scripts/plot_similarity.py \
-      --root "$RECOVERY" --max-noise 0.75 --out-dir "$OUT/f3b_similarity"
+      --root "$RECOVERY" --figure3b --out-dir "$OUT/f3b_similarity"
 
 # ---------------------------------------------------------------- Figure 4 ---
 # Case study 1 (binary cues, seeds TTB+WADD) + generalisation to Hilbig 2014.

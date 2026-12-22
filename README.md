@@ -214,6 +214,26 @@ unchanged when the `AutoPi` class was renamed to `AutoCog`.
 
 ## 7. Regenerating the analyses
 
+To reproduce **Figure 3B** from the archived ratings, run this command from
+the repository root. It requires no API key.
+
+```bash
+uv run --script scripts/plot_similarity.py --figure3b
+```
+
+The [summary table](results/recovery/analysis/llmasjudge/figure3b.csv) and
+[panel](results/recovery/analysis/llmasjudge/similarity_bar_swarm_joint.pdf)
+are in `results/recovery/analysis/llmasjudge/`. The script also writes PNG and
+SVG copies. Use `--out-dir` to write to another directory.
+
+The judge saw each model's description and code. The script checks the three
+ratings against the model score saved to three decimal places in
+`judge_similarity_joint.csv`. At each action noise level (0, 0.5 and 0.75),
+the dots show all 30 model scores. The two final models from each run share
+data and search history, so we average their scores first. The bars show the
+mean and the error bars show one SEM across 15 runs, five each for Take-the-Best,
+Tallying and WADD. The paper excludes the fully random condition (noise 1.0).
+
 To recreate **Figure 6** from the [anonymized results table](results/research_teams/results_table.csv),
 run this command from the repository root.
 
@@ -237,11 +257,6 @@ uv run python scripts/recovery_correlation.py
 # Figure 3A — per-family recovery panels
 uv run python scripts/plot_recovery_per_model.py \
   --families ttb_sampling wadd_sampling tallying_sampling --noises 0.0 0.5 0.75
-
-# Figure 3B — mechanism similarity vs action noise (LLM judge, 0-1).
-# --max-noise 0.75 restricts to the three reported levels (N=30 theories each);
-# without it the plot gains an unreported epsilon=1.0 point.
-uv run python scripts/plot_similarity.py --max-noise 0.75
 
 # Figures 4-5 — theory lineage + leaderboard for the human runs
 uv run python scripts/plot_autocog_convergence.py

@@ -1,28 +1,25 @@
-"""Tests for the similarity-vs-noise plot's data layer.
-
-The matplotlib rendering is not unit-tested; the testable core is the
-aggregation from per-(run, slot) similarity rows to a per-cell mean and SEM,
-and the pooling across families. Those are checked against hand-computed values.
-"""
+"""Check the model points, run-level statistics and error bars in Figure 3B."""
 
 import csv
 import math
 from pathlib import Path
 
+import numpy as np
 import pytest
 
-import numpy as np
-
 from scripts.plot_similarity import (
+    DEFAULT_ROOT,
     CellStat,
     collect,
     collect_scores,
+    figure3b_scores,
     filter_max_noise,
     make_bar_swarm_figure,
     pool_across_families,
     pool_raw_by_noise,
     read_scores,
     summarize,
+    write_figure3b,
     _jitter,
     _parse_noise,
 )
@@ -143,7 +140,7 @@ def _write_csv(path: Path, scores: list[float], mode: str) -> None:
 def test_read_scores_reads_similarity_column(tmp_path: Path) -> None:
     p = tmp_path / "judge_similarity_desc.csv"
     _write_csv(p, [0.1, 0.9, 0.5], "description")
-    assert read_scores(p) == pytest.approx([0.1, 0.9, 0.5])
+    assert read_scores(p).models == pytest.approx([0.1, 0.9, 0.5])
 
 
 def test_collect_keys_by_family_noise_mode(tmp_path: Path) -> None:
@@ -168,7 +165,7 @@ def test_collect_keys_by_family_noise_mode(tmp_path: Path) -> None:
     assert stats[("wadd", 0.5, "description")].mean == pytest.approx(0.5)
 
 
-def test_collect_scores_returns_raw_lists(tmp_path: Path) -> None:
+def test_collect_scores_preserves_model_scores(tmp_path: Path) -> None:
     _write_csv(tmp_path / "ttb_sampling" / "noise=0.0" / "judge_similarity_desc.csv",
                [0.8, 1.0], "description")
     _write_csv(tmp_path / "ttb_sampling" / "noise=0.0" / "judge_similarity_joint.csv",
@@ -176,8 +173,8 @@ def test_collect_scores_returns_raw_lists(tmp_path: Path) -> None:
 
     raw = collect_scores(tmp_path, families=["ttb", "tallying", "wadd"])
 
-    assert raw[("ttb", 0.0, "description")] == pytest.approx([0.8, 1.0])
-    assert raw[("ttb", 0.0, "joint")] == pytest.approx([0.6, 0.8])
+    assert raw[("ttb", 0.0, "description")].models == pytest.approx([0.8, 1.0])
+    assert raw[("ttb", 0.0, "joint")].models == pytest.approx([0.6, 0.8])
     assert not any(k[0] == "tallying" for k in raw)
 
 
@@ -215,3 +212,72 @@ def test_collect_skips_non_numeric_noise_dir(tmp_path: Path) -> None:
 
     assert ("ttb", 0.0, "description") in stats
     assert not any(isinstance(k[1], str) for k in stats)
+
+
+def test_run_means_use_identifiers_even_if_slots_are_interleaved(tmp_path: Path) -> None:
+    path = tmp_path / "scores.csv"
+    path.write_text("run,slot,similarity\n1,1,0\n2,1,1\n1,2,0.2\n2,2,0.8\n")
+    scores = read_scores(path)
+    assert scores.models == [0, 1, 0.2, 0.8]
+    assert scores.run_means == pytest.approx([0.1, 0.9])
+    assert summarize(scores.run_means).sem == pytest.approx(0.4)
+
+
+@pytest.mark.parametrize("problem, message", [
+    ("duplicate", "duplicate slot"),
+    ("missing", "five runs"),
+    ("votes", "invalid joint ratings"),
+    ("mode", "invalid joint ratings"),
+    ("score", "invalid joint ratings"),
+])
+def test_figure3b_rejects_invalid_input(tmp_path: Path, problem: str, message: str) -> None:
+    path = tmp_path / "ratings.csv"
+    rows = [f"{run},{slot},joint,0.5,0;0.5;1" for run in range(5) for slot in (1, 2)]
+    if problem == "duplicate":
+        rows.append(rows[0])
+    elif problem == "missing":
+        rows.pop()
+    elif problem == "votes":
+        rows[0] = "0,1,joint,0.5,0;1"
+    elif problem == "mode":
+        rows[0] = "0,1,description,0.5,0;0.5;1"
+    else:
+        rows[0] = "0,1,joint,0.9,0;0.5;1"
+    path.write_text("run,slot,input_mode,similarity,similarity_votes\n" + "\n".join(rows))
+    with pytest.raises(ValueError, match=message):
+        read_scores(path, paper=True)
+
+
+def test_figure3b_matches_paper_and_stats_table(tmp_path: Path) -> None:
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    scores = figure3b_scores(DEFAULT_ROOT)
+    assert len(scores) == 9
+    means = [0.6966333333333333, 0.6044666666666667, 0.5289]
+    sems = [0.0555013184456581, 0.04590872068486155, 0.05444587089158238]
+    fig = make_bar_swarm_figure(scores, "joint")
+    ax = fig.axes[0]
+    assert ax.get_ylabel() == "similarity to ground-truth rule"
+    assert [len(points.get_offsets()) for points in ax.collections[:3]] == [30] * 3
+    assert [bar.get_height() for bar in ax.patches] == pytest.approx(means)
+    errors = ax.containers[-1].errorbar.lines[2][0].get_segments()
+    np.testing.assert_allclose([segment[:, 1] for segment in errors],
+                               [[m - s, m + s] for m, s in zip(means, sems)])
+    plt.close(fig)
+
+    write_figure3b(DEFAULT_ROOT, tmp_path)
+    for ext in ("svg", "png", "pdf"):
+        assert (tmp_path / f"similarity_bar_swarm_joint.{ext}").stat().st_size > 0
+    with (tmp_path / "figure3b.csv").open() as f:
+        rows = list(csv.DictReader(f))
+    assert [float(row["noise"]) for row in rows] == [0, 0.5, 0.75]
+    assert all((r["n_models"], r["n_runs"]) == ("30", "15") for r in rows)
+    with (DEFAULT_ROOT.parent / "stats/stats_results.csv").open() as f:
+        stats = [r for r in csv.DictReader(f) if "Fig 3B" in r["section"]]
+    assert len(stats) == 3
+    assert all(float(r["n"]) == 15 for r in stats)
+    for table, field in [(rows, "mean"), (stats, "value")]:
+        assert [float(r[field]) for r in table] == pytest.approx(means)
+        assert [float(r["sem"]) for r in table] == pytest.approx(sems)
